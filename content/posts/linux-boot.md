@@ -6,20 +6,27 @@ title = 'Linux x86 Boot Part 1: A Quick Tour from UEFI to startup_64'
 
 I've always been most interested in the parts of software that directly interface
 with the hardware. I believe you can learn a lot about things by looking at
-how they behave at their boundaries, and system boot is exactly this kind of boundary.
-(Possibly unrelated, but my favorite pastime is reading mystery novels.)
+how they behave at their boundaries, and system boot is exactly that kind of boundary.
+(Possibly unrelated, but one of my favorite pastimes is reading mystery novels.)
 Once the system is up and running in its state of normal operation, you have a set of abstractions
 that you can rely on to smooth over and hide many of the details of how the machine runs the code.
 But at boot time none of these abstraction layers have been established yet, and the system has
-to build them beneath itself as it's running. That's a great place to tease apart how those
-layers really work.
+to build them beneath itself as it's running. That's a great place to start teasing apart how those
+abstraction layers really work.
 
-I plan for this to be the first part of a series that looks at the Linux kernel boot process
-on modern x86 systems that boot from UEFI firmware. AI has been very helpful in locating
-information on various topics as I've been learning this. But when I started I relied
+AI has recently been very helpful in locating
+information on various topics as I've been learning this. When I started I relied
 mostly on the excellent [Linux Insides](https://0xax.gitbook.io/linux-insides) and
 [Linux Kernel Internals](https://kernel-internals.org/) websites along with the kernel documentation
 and Intel developer manuals. And of course my primary source has been the code itself.
+I have not contributed to the kernel; at this point learning about it has been a hobby and
+a personal interest. If you see any problem or have any suggested improvements on what's written
+here, please feel free to create an issue on the [GitHub page](https://github.com/seansovine/seansovine.github.io)
+for this site.
+
+I plan for this to be the first part of a series that looks at the Linux kernel boot process
+on modern x86 systems that boot from UEFI firmware. The first few installments will follow the
+code path at a high-level, before diving into many specific initialization details.
 
 __Editorial warning:__
 
