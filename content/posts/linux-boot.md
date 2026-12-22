@@ -1,7 +1,7 @@
 +++
 date = '2026-12-22T08:29:53-05:00'
 draft = false
-title = 'Linux x86 Boot Part 1: A Quick Tour from UEFI to start_kernel'
+title = 'Linux x86 Boot Part 1: A Quick Tour from UEFI to startup_64'
 +++
 
 I've always been most interested in the parts of software that directly interface
@@ -110,7 +110,7 @@ details, if you want to see them.
 
 ## The UEFI entry point
 
-Our system uses the GRUB 2 bootloader, as configured on the Mint install image. The GRUB bootloader is
+My system uses the GRUB 2 bootloader, as configured on the Mint install image. The GRUB bootloader is
 implemented as a UEFI application, and the way it starts the Linux kernel has been an evolving thing.
 Ubuntu and its derivatives now use the most current incarnation, the EFI boot stub, which we can verify
 with
@@ -129,7 +129,7 @@ also returns "y", indicating that support for the older, deprecated handover pro
 Apparently this is done for backwards compatibility on some systems, but it's worth noting because
 it can be confusing when it shows up in some `#ifdef` sections in the kernel code.
 
-Given that we use the boot stub, our when UEFI starts the kernel it calls the function
+Given that we use the boot stub, when UEFI starts the kernel binary it calls the function
 
 ```C
 efi_status_t __efiapi efi_pe_entry(efi_handle_t handle,
@@ -144,6 +144,15 @@ whose signature matches what is expected by the UEFI spec. Note that the offset 
 use UEFI services to actually load and start the kernel. Among other things this allows the use of standardized
 Secure Boot.
 
+Note that UEFI hands this function two parameters. The first, `handle`, acts as an identifier to the any UEFI
+firmware services we might call, to identify the application on behalf of which the service is being called.
+The second, `sys_table_arg` points to an EFI system table structure, which contains both pointers to UEFI
+service functions and a pointer the ACPI tables. We won't go into details here, but ACPI tables are how UEFI
+passes information about the hardware configuration of the system to the operating system. In particular it has
+all the information the system needs to communicate with the PCI root hub and enumerate PCI devices later in the
+system initialization. The kernel command line arguments are also retrieved by calling a UEFI service, and are
+used throughout the rest of the boot process.
+
 As we can see, this entry point function immediately calls `efi_stub_entry`. This function does several important
 things, including getting boot parameter data from EFI and using the still-running EFI boot services to initialize
 the graphics and PCI subsystems. But perhaps most importantly, it calls
@@ -157,6 +166,85 @@ to the physical memory address of the entry point decompressed kernel. In princi
 of this entry point (relative to the start of the ELF binary) from the `e_entry`  field of the ELF header. But
 there is one important wrinkle, which we'll now discuss.
 
-### KASLR and address fixups
+### KASLR and virtual address fixups
 
-TODO.
+In a way the linker will be the main character of this story. The kernel is linked so that it expects to be loaded
+at address `0xffffffff81000000 `. We could go into great detail on this as well, but we'll just mention that
+in Linux the upper half of the virtual address space is reserved for use by the kernel. It is mapped into the
+address space of every process, through shared page tables below the top level, while the lower half is mapped
+uniquely for each process.
+
+But recall that UEFI starts with a set of _identity mapped_ page tables loaded. We'll briefly also note that on
+an x86 machine the special register `cr3` holds a pointer to the base page table, and all other page table levels
+are referenced hierarchically starting form the base table. This introduces a complication because the kernel is
+loaded into memory at a low physical address. This means that when the kernel starts the CPU state (for example the
+current instruction pointer register `%rip`) is running as if the kernel was also loaded at a low virtual address.
+It turns out we can mostly get away with this because x86 code typically uses relative offsets in jump and function
+call addresses. But there are cases where specific virtual addresses must be referenced; we'll discuss those below.
+
+Now, to make this part of the process even more complicated, we have the security feature Kernel Address Space
+Layout Randomization (KASLR). This shifts the physical address at which the kernel is loaded by a random amount,
+and also shifts the virtual addresses of the kernel by a random amount. This prevents having stable addresses
+that would allow attackers to find important kernel code and data at predictable locations. However, it means that
+when page tables with actual runtime kernel addresses are built, they have to account for these offsets.
+
+We'll discuss some implications of this more later. But here we'll mention that it requires _relocation fixups_.
+Specifically, for various reasons there are places in the kernel binary where specific virtual addresses of other code and data
+are stored. This works on the assumption that when the linker constructs the final binary it will use relative
+code offsets in the binary and a known load offset to fill in these hard-coded virtual addresses appropriately.
+This means when the binary is loaded, the referenced pieces of code and data will actually be at those
+stored virtual addresses the rest of the code thinks they'll be at. By itself, though, the KASLR shift breaks that.
+
+The kernel solution is to create a list of all the data symbols that reference locations where these offsets are stored,
+called the _relocation table_, and then to go through these locations and update the stored location by adding the
+KASLR offset to each one. This is also feasible because most compiled x86 code uses relative offsets or dynamic indirection
+mechanisms (with dynamically loaded objects), so that specific virtual addresses are rarely needed in the compiled code.
+These relocations are done by
+
+```c
+static void handle_relocations(void *output, unsigned long output_len,
+			       unsigned long virt_addr)
+```
+
+which is called by `decompress_kernel`. I haven't gotten around to looking at how this works on other platforms like ARM.
+
+This is all really confusing, but in the next post we'll see a specific example of a relocation variable, which
+will help make things more clear.
+
+### Finishing the stub entrypoint and jumping into the kernel
+
+The last thing the EFI entry point does is call `exit_boot` to shut down the UEFI boot services and transition to
+runtime services, and trigger any final hardware boot initialization processes.
+
+Then, we jump to the kernel entry point with
+
+```c
+static void __noreturn enter_kernel(unsigned long kernel_addr,
+				    struct boot_params *boot_params)
+{
+	/* enter decompressed kernel with boot_params pointer in RSI/ESI */
+	asm("jmp *%0"::"r"(kernel_addr), "S"(boot_params));
+
+	unreachable();
+}
+```
+
+Note that this is using the kernel physical load address in `kernel_address`, and that the `*` after the `jmp` mnemonic
+means we're using an indirect jump. An indirect jump replaces `%rip` with the value contained at the operand's memory
+address, as opposed to a relative jump which adds an offset to `%rip`. And, the `"r"` in the inline assembly indicates
+that the `kernel_address` value will first be moved into a general purpose register, and then `jmp` will reference the
+value in that register.
+
+Note also that addresses in long-mode assembly are always virtual addresses, but this works because we currently have
+the identity-mapped page tables loaded.
+
+## In the next installment
+
+We'll stop here for now, where we jump into the kernel entry point, which is at the symbol `startup_64` in the assembly
+file `head_64.S`. Next time, we'll look at what happens there along the pathway from `startup_64` to `start_kernel`
+where most of the significant system initialization takes place. This will include such highlights as the point where we use
+a relocation variable to transition the processor from the low identity-address space to the runtime virtual address space,
+and the point where we jump from initial assembly code back into C code.
+
+There are many things we've skipped or glossed over here (like initramfs) that we might try to come back to later as
+well. But that's it for now. To be continued soon...
