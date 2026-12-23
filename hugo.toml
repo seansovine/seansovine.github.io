@@ -1,7 +1,7 @@
 baseURL = 'https://seansovine.github.io'
 locale = 'en-us'
-title = 'Sovine.dev'
-theme = ["PaperMod"]
+title = 'seansovine.github.io'
+theme = ["hugo-xmin"]
 
 [params]
   math = true
@@ -18,3 +18,13 @@ theme = ["PaperMod"]
 [caches]
   [caches.images]
     dir = ':cacheDir/images'
+
+[[menu.main]]
+  name = "Home"
+  url = ""
+  weight = 1
+
+[[menu.main]]
+  name = "About"
+  url = "about/"
+  weight = 2

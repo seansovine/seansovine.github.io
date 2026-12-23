@@ -1,0 +1,27 @@
+<style>
+  hr {
+    border-style: solid;
+    border-width: 1px;
+  }
+
+  nav hr {
+    display: none;
+  }
+
+  main {
+    font-size: 1.1em;
+  }
+</style>
+
+{{ if .IsBranch }}
+  <style>
+    body p {
+      font-size: 1.1em;
+    }
+
+    body nav hr {
+      margin-top: 1.5em;
+      display: block;
+    }
+  </style>
+{{ end }}

@@ -32,14 +32,6 @@ boot process on modern x86 systems that boot from UEFI firmware. The first few
 installments will follow the code path at a high-level, before diving into many
 specific initialization details.
 
-__Editorial warning:__
-
-I have to warn the reader that I'm a compulsive editor and polisher. So there's
-a pretty good chance that if you read this and then come back a week later, the
-text and content will be slightly different. But I will try to not remove
-anything useful in that process, so hopefully later versions will only be more
-readable and have more complete information.
-
 ## Cloning and building the kernel for study
 
 I use my current system as a jumping-off point when studying the kernel. So when
