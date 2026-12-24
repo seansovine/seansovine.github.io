@@ -115,12 +115,20 @@ physical memory addresses and initializing the PCIe root complex. The specific
 details of how it does this are mostly a black box, because they run as
 implementations of UEFI services provided by vendors as compiled binaries. Of
 course, binaries can be reverse-engineered, say by security researchers, but we
-won't do that here. One great benefit of UEFI is that it takes the processor
-from 16-bit real mode to 64-bit long mode for you, ending with a set of
-identity-mapped page tables in place (for which virtual and physical addresses
-are the same). Earlier BIOS boot flows had to do all of this work manually, and
-_Linux Insides_ walks through the interesting details of that process in Linux,
-if you want to see them.
+won't do that here. One great benefit of UEFI is that it takes the boot
+processor from 16-bit real mode to 64-bit long mode for you, ending with a set
+of identity-mapped page tables in place (for which virtual and physical
+addresses are the same). Earlier BIOS boot flows had to do all of this work
+manually, and _Linux Insides_ walks through the interesting details of that
+process in Linux, if you want to see them.
+
+The secondary processors still have to go through the transition from 16-bit
+real mode through 32-bit protected mode into 64-bit long mode. This process is
+called the "trampoline", and is run from the `kernel_init` process after some
+setup is done earlier in initialization. The `kernel_init` process has PID 1 and
+eventually replaces itself with the userspace init process, which is systemd on
+our system. We'll eventually add a post that goes through more details on this,
+because they are interesting.
 
 ## The UEFI Entry Point
 
