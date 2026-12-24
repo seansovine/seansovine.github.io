@@ -32,7 +32,7 @@ boot process on modern x86 systems that boot from UEFI firmware. The first few
 installments will follow the code path at a high-level, before diving into many
 specific initialization details.
 
-## Cloning and building the kernel for study
+## Cloning and Building the Kernel for Study
 
 I use my current system as a jumping-off point when studying the kernel. So when
 I want to look at a driver for a certain device or a subsystem that can be
@@ -90,7 +90,7 @@ If you're exploring the kernel source you've almost surely already settled on a
 favorite text editor and set of development tools, but I find VS Code with the
 Clangd extension to be both powerful and easy to use.
 
-## Brief background on UEFI boot
+## Brief Background on UEFI Boot
 
 I won't go into details here, but the kernel build system produces a file
 `bzImage` that packages the compiled kernel binary in a stripped and compressed
@@ -122,7 +122,7 @@ are the same). Earlier BIOS boot flows had to do all of this work manually, and
 _Linux Insides_ walks through the interesting details of that process in Linux,
 if you want to see them.
 
-## The UEFI entry point
+## The UEFI Entry Point
 
 My system uses the GRUB 2 bootloader, as configured in the Mint install image.
 GRUB 2 is implemented as a UEFI application, and the way it starts the Linux
@@ -191,7 +191,7 @@ point of the decompressed kernel. In principle it is able to get the runtime
 virtual address of this entry point from the `e_entry` field of the ELF header.
 But there is one important wrinkle, which we'll now discuss.
 
-### KASLR and virtual address fixups
+### KASLR and Virtual Address Fixups
 
 In a way the linker will be the main character of this part of the story. The
 kernel is linked so that it expects to be loaded at runtime virtual address
@@ -259,7 +259,7 @@ how this works on other platforms like ARM.
 This can all be quite confusing, but we'll see a specific example of a
 relocation variable in the next post, which will help make things clearer.
 
-### Finishing the stub entrypoint and jumping into the kernel
+### Finishing the Stub Entrypoint and Jumping into the Kernel
 
 The last thing the EFI entry point does is call `exit_boot`, which shut downs
 the UEFI boot services and transitions to runtime services, and triggers any
@@ -291,7 +291,7 @@ Note also that addresses in long-mode assembly are always virtual addresses, but
 this code works because we currently have the identity-mapped page tables
 loaded.
 
-## In the next installment
+## In the next Installment
 
 We'll stop here for now, where we jump into the kernel entry point. But looking
 forward, that entry point is located at the symbol `startup_64` in the assembly
