@@ -57,8 +57,8 @@ exclamation marks after it!)
 
 Because we're storing the virtual address of a symbol here, the assembler will
 generate a relocation entry so that the linker can go back and fill in the
-actual virtual address at link time. *But* recall from last time that symbols
-that store virtual addresses will need to be fixed up after the KASLR shift is
+actual virtual address at link time. But recall from last time that symbols that
+store virtual addresses will need to be fixed up after the KASLR shift is
 applied. When the kernel is linked the `--emit-relocs` flag is passed so that
 the records of symbols that need link-time relocation are kept instead of
 discarded. This is the _relocation table_ that we mentioned, and this is the
@@ -69,23 +69,40 @@ virtual address of `common_startup_64` so that we can jump directly to it with
 an indirect `jmp`. The reason this symbol exists is exactly so that the linker
 can fill in the intended runtime virtual address of `common_startup_64`. By
 jumping directly to that address, we transition the processor's `%rip` program
-counter state to working relative to addresses in the high kernel virtual
-address range, instead of the low direct mapping range that we've been working
-in.
+counter register to an address in the high kernel virtual address range, instead
+of the low identity mapping range that we've been working in.
+
+We can also mention that `startup_64` and `common_startup_64` are placed in
+different sections of the kernel binary. Specifically,  `startup_64` goes in the
+`.init.text` section of the binary, which is freed by `free_initmem` later in
+initialization. But `secondary_startup_64` is placed in the `.text` section and
+so is kept in memory. This is so it can be used by things like CPU hot plugging
+or resuming from certain sleep modes.
 
 It is worth noticing here that we switch page tables, with:
 
 ```asm
 	leaq	early_top_pgt(%rip), %rcx
 	addq	%rcx, %rax
+	...
+	/*
+	 * Switch to early_top_pgt which still has the identity mappings
+	 * present.
+	 */
+	movq	%rax, %cr3
 ```
-The tables below the PGD (top-level page table) at `early_top_pgt` are
+
+The register `%rax` holds bit flags if Secure Memory Encryption (SME) is
+enabled, set as the return value of `__startup_64` called just above.
+
+The page table entries below the PGD (top-level) table at `early_top_pgt` are
 statically populated with enough high-memory mappings for early initialization,
-and were updated earlier in `startup_64` with the KASLR physical offset and
-populated with as many identity-mappings as are needed for the transition to
-high memory. So this intermediate page table structure bridges the gap between
-the identity mapping and the full runtime tables pointed to by `init_top_pgt`
-that we'll see more of later.
+later in the same file `head_64.S`. And, they are updated earlier in
+`startup_64` with the KASLR physical offset and populated with as many
+identity-mappings as are needed for the transition to high memory. So this
+intermediate page table structure bridges the gap between the identity mapping
+and the full runtime tables pointed to by `init_top_pgt` that we'll see more of
+later.
 
 I think it's also worth taking a closer look at the instruction
 
@@ -99,30 +116,24 @@ stored at another address, which is itself specified relative to the current
 `%rip`. I think that can be slightly hard to parse from a first glance at the
 assembly.
 
-We can also notice that `startup_64` is placed in the `.init.text` section of
-the binary, which is erased by `free_initmem` later in initialization. But,
-`secondary_startup_64` is placed in the `.text` section and so is kept in
-memory. This is so it can be used by things like CPU hot plugging or resuming
-from certain sleep modes.
-
 ### From `common_startup_64` to the C Function `x86_64_start_kernel`
 
 The label `common_startup_64` that we jump to is actually an inner label defined
 just after the start of the assembly function `secondary_startup_64`. The names
 here  makes perfect sense once you see where they come from: We are currently
-running code on _just one_ CPU core. Most systems these days have more than one
+running code on just one CPU core. Most systems these days have more than one
 CPU core, and those have to go through a boot process too (we'll look at that
 later). So the code here after `common_startup_64` is the common pathway that
 all CPUs must follow during initialization.
 
-`secondary_startup_64` is quite a long function. As we've said, we won't dig
-into its details here, but we can mention that the things it does include:
-Setting some CPU configuration using control registers; updating the global and
-interrupt descriptor tables (GDT and IDT; more on this later); loading segment
-registers related to privilege level and per-CPU variables (CS and GS: more on
-this later); and switching the stack pointer to the high runtime virtual
-address. Yes, that's a lot of things, and we didn't even list all of them. But
-we plan to come back and look these steps more closely later.
+The function `secondary_startup_64` is fairly long. As we've said we won't dig
+into details here, but some of the things it does include: Setting some CPU
+configuration using control registers; updating the global and interrupt
+descriptor tables (GDT and IDT; more on this later); loading segment registers
+related to privilege level and per-CPU variables (CS and GS: more on this
+later); and switching the stack pointer to the high runtime virtual address.
+Yes, that's a lot of things, and we didn't even list all of them. But we plan to
+come back and look at some of these steps more closely later.
 
 At the end of `secondary_startup_64` we see
 
@@ -137,8 +148,11 @@ At the end of `secondary_startup_64` we see
 In this case we jump indirectly to the function address stored at the symbol
 `initial_code`. Here we use an indirect jump because the point we jump to will
 be different depending on whether we're in a virtualized environment or whether
-we're running on the boot CPU or a secondary CPU. In our case, running directly
-on hardware on the boot CPU, we jump to the C function
+we're running on the boot CPU or a secondary CPU. The `ud2` instruction triggers
+an invalid opcode instruction, in case the `callq` somehow falls through.
+
+In our case, running directly on hardware on the boot CPU, we jump to the C
+function
 
 ```c
 asmlinkage __visible void __init __noreturn x86_64_start_kernel(char * real_mode_data)
@@ -163,13 +177,12 @@ architecture-specific implementations of functions that perform various
 low-level tasks. (And here low-level is a relative term.) The initialization
 done by `x86_64_start_kernel` includes some further (but not at all final) setup
 of the IDT, and some further work on the current early page tables and the
-eventual runtime page tables, among other things. It then jumps to
-`x86_64_start_reservations`, which is a separate function to allow older Xen
-paravirtualized platforms to specialize earlier steps.
+eventual runtime page tables. It then jumps to `x86_64_start_reservations`,
+which is a separate function to allow older Xen paravirtualized platforms to
+specialize earlier steps.
 
-Then `x86_64_start_reservations` does some work to set up legacy device
-configuration and ends by calling the common initialization function
-`start_kernel` in the file
+Then `x86_64_start_reservations` sets up some legacy device configuration and
+ends by calling the common initialization function `start_kernel` in the file
 
 ```
 init/main.c
