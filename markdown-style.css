@@ -1,0 +1,6 @@
+body {
+    max-width: 900px; /* Set your desired width */
+    margin: 0 auto;  /* Centers the content */
+    padding: 1em;    /* Optional: adds breathing room */
+    font-size: 1.15rem;
+}

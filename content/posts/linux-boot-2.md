@@ -130,7 +130,7 @@ The function `secondary_startup_64` is fairly long. As we've said we won't dig
 into details here, but some of the things it does include: Setting some CPU
 configuration using control registers; updating the global and interrupt
 descriptor tables (GDT and IDT; more on this later); loading segment registers
-related to privilege level and per-CPU variables (CS and GS: more on this
+related to privilege level and per-CPU variables (CS and GS; more on this
 later); and switching the stack pointer to the high runtime virtual address.
 Yes, that's a lot of things, and we didn't even list all of them. But we plan to
 come back and look at some of these steps more closely later.
@@ -149,7 +149,7 @@ In this case we jump indirectly to the function address stored at the symbol
 `initial_code`. Here we use an indirect jump because the point we jump to will
 be different depending on whether we're in a virtualized environment or whether
 we're running on the boot CPU or a secondary CPU. The `ud2` instruction triggers
-an invalid opcode instruction, in case the `callq` somehow falls through.
+an invalid opcode exception, in case the `callq` somehow falls through.
 
 In our case, running directly on hardware on the boot CPU, we jump to the C
 function
@@ -189,8 +189,8 @@ init/main.c
 ```
 
 The `start_kernel` function does _many_ fundamental set up steps, including
-calling `setup_arch`, initializing the memory manager and schedule, the time-
-keeping subsystem, and much more.
+calling `setup_arch`; initializing the memory manager, scheduler and
+time-keeping subsystems; and much more.
 
 ## Next Installment
 
